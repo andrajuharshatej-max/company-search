@@ -4,38 +4,50 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Company search</title>
+<link rel="icon" href="data:,">
 <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#14233b;--muted:#566478;--bg:#f5f7fa;--card:#fff;--line:#d5dce6;--blue:#1d4ed8}
+:root{--ink:#14233b;--muted:#52607a;--bg:#f3f5fb;--card:#fff;--line:#dbe1ee;--blue:#2450d6}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Source Sans 3',system-ui,sans-serif}
-main{max-width:760px;margin:auto;padding:32px 16px}
+header{background:linear-gradient(135deg,#0f1f47,#2450d6);color:#fff;padding:40px 16px 56px}
+.wrap,main{max-width:760px;margin:auto}
+main{padding:0 16px 40px}
 h1,h2{font-family:'Source Serif 4',Georgia,serif;margin:0}
-h1{font-size:2rem}h2{font-size:1.15rem;overflow-wrap:break-word}
+h1{font-size:clamp(1.9rem,6vw,2.6rem)}h2{font-size:1.15rem;overflow-wrap:break-word}
+header p{margin:6px 0 0;color:#dbe4ff}
 p{margin:4px 0;color:var(--muted)}
-input,select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:10px 12px}
-:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
-#q{width:100%;margin-top:16px;font-size:1.2rem;border:2px solid var(--ink)}
-.filters{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
-.filters select{flex:1;min-width:140px}
-ul{list-style:none;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px}
-li{padding:14px 16px;border-top:1px solid var(--line)}li:first-child{border:0}
-.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:start}.status{white-space:nowrap;font-weight:600;font-size:.9rem;color:#8a4b00}
-.Active{color:#166534}.Strike{color:#b91c1c}
-button{cursor:pointer}
+input,select,button{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px}
+:focus-visible{outline:3px solid #f5a524;outline-offset:2px}
+#q{display:block;width:100%;margin-top:-30px;padding:16px 18px;font-size:1.2rem;border:0;box-shadow:0 8px 24px rgba(15,31,71,.18)}
+.filters{display:flex;gap:8px;margin:14px 0 8px;flex-wrap:wrap}
+.filters select{flex:1;min-width:130px}
+.try{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:.95rem;color:var(--muted)}
+button{cursor:pointer}button:hover{border-color:var(--blue)}
+.try button{padding:4px 12px;border-radius:99px}
+ul{list-style:none;padding:0;display:grid;gap:12px}
+li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 2px 8px rgba(15,31,71,.05)}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:start}
+.status{white-space:nowrap;font-weight:600;font-size:.85rem;padding:2px 10px;border-radius:99px;color:#7a4300;background:#fdf0d8}
+.Active{color:#14602f;background:#dcf5e4}.Strike{color:#a11616;background:#fde4e4}
+.state{display:inline-block;font-weight:600;color:var(--blue);background:#e8eeff;border-radius:6px;padding:1px 8px;margin-right:6px}
+.nw{white-space:nowrap}
 ul:empty{display:none}
 </style>
 </head>
 <body>
-<main>
+<header><div class="wrap">
 <h1>Find a company</h1>
 <p>Search by name, old name or company number. Spelling mistakes are fine.</p>
-<input id="q" type="search" maxlength="120" aria-label="Company name or number" placeholder="e.g. Manthan Logistics" autocomplete="off">
+</div></header>
+<main>
+<input id="q" type="search" maxlength="120" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Company name or number" placeholder="e.g. Manthan Logistics" autocomplete="off">
 <div class="filters">
 <select id="state" aria-label="State"><option value="">All states</option></select>
 <select id="status" aria-label="Status"><option value="">All statuses</option></select>
 <button id="clear">Clear</button>
 </div>
+<div class="try">Try: <button data-q="Manthan Logistics">Manthan Logistics</button><button data-q="Everline Foods">an old name</button><button data-q="U41667KA1994PTC104110">a company number</button></div>
 <p id="count" aria-live="polite">Loading companies…</p>
 <ul id="list"></ul>
 <button id="more" hidden>Show more</button>
@@ -61,9 +73,11 @@ function render(){
   $('list').innerHTML = hits.slice(0,shown).map(({r}) => `<li>
     <div class="top"><h2>${esc(r.name)}</h2><span class="status ${r.status.split(' ')[0]}">${esc(r.status)}</span></div>
     ${r.old_name ? `<p>Formerly ${esc(r.old_name)}</p>` : ''}
-    <p>${esc(r.company_number)}</p>
-    <p>${esc(r.state)}, incorporated ${date(r.incorporated)}, paid-up capital ${capital(+r.paid_up_capital_inr)}</p></li>`).join('');
-  if (!hits.length){
+    <p>Company no. ${esc(r.company_number)}</p>
+    <p><span class="state">${esc(r.state)}</span> Incorporated <span class="nw">${date(r.incorporated)}</span>, paid-up capital <span class="nw">${capital(+r.paid_up_capital_inr)}</span></p></li>`).join('');
+  if (!hits.length && q && !tokens(q).length){
+    $('list').innerHTML = `<li><h2>Type part of the company's name</h2><p>Words like "Pvt" or "Limited" alone match too many companies.</p></li>`;
+  } else if (!hits.length){
     $('list').innerHTML = `<li><h2>No companies found</h2><p>${all.length
       ? `${all.length} match your search, but not these filters. <button id="nofilter">Remove filters</button>`
       : 'Try fewer words, only the distinctive part of the name, the old name, or the company number.'}</p></li>`;
@@ -89,6 +103,7 @@ Papa.parse('companies.csv', { download:true, header:true, skipEmptyLines:true,
     for (const id of ['q','state','status']) $(id).value = p.get(id) || '';
     $('q').oninput = $('state').onchange = $('status').onchange = update;
     $('clear').onclick = () => { $('q').value = $('state').value = $('status').value = ''; update(); $('q').focus(); };
+    document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { $('q').value = b.dataset.q; $('state').value = $('status').value = ''; update(); });
     $('more').onclick = () => { shown += 30; render(); };
     render();
   },
