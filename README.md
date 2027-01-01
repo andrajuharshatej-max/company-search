@@ -5,3 +5,5 @@ Search 600 made-up companies by name, old name or company number.
 - `index.html`: the page, filters and empty states.
 
 Run locally: add `companies.csv` to this folder, then `python -m http.server` and open http://localhost:8000.
+
+Live page: https://andrajuharshatej-max.github.io/company-search/
