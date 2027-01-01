@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Company search</title>
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&family=Source+Serif+4:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14233b;--muted:#566478;--bg:#f5f7fa;--card:#fff;--line:#d5dce6;--blue:#1d4ed8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Source Sans 3',system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:32px 16px}
+h1,h2{font-family:'Source Serif 4',Georgia,serif;margin:0}
+h1{font-size:2rem}h2{font-size:1.15rem;overflow-wrap:break-word}
+p{margin:4px 0;color:var(--muted)}
+input,select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:10px 12px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:1px}
+#q{width:100%;margin-top:16px;font-size:1.2rem;border:2px solid var(--ink)}
+.filters{display:flex;gap:8px;margin:12px 0;flex-wrap:wrap}
+.filters select{flex:1;min-width:140px}
+ul{list-style:none;padding:0;background:var(--card);border:1px solid var(--line);border-radius:8px}
+li{padding:14px 16px;border-top:1px solid var(--line)}li:first-child{border:0}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:start}.status{white-space:nowrap;font-weight:600;font-size:.9rem;color:#8a4b00}
+.Active{color:#166534}.Strike{color:#b91c1c}
+button{cursor:pointer}
+ul:empty{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>Find a company</h1>
+<p>Search by name, old name or company number. Spelling mistakes are fine.</p>
+<input id="q" type="search" maxlength="120" aria-label="Company name or number" placeholder="e.g. Manthan Logistics" autocomplete="off">
+<div class="filters">
+<select id="state" aria-label="State"><option value="">All states</option></select>
+<select id="status" aria-label="Status"><option value="">All statuses</option></select>
+<button id="clear">Clear</button>
+</div>
+<p id="count" aria-live="polite">Loading companies…</p>
+<ul id="list"></ul>
+<button id="more" hidden>Show more</button>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="search.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const date = s => new Date(s + 'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+const capital = n => n >= 1e7 ? `₹${+(n/1e7).toFixed(2)} crore` : `₹${+(n/1e5).toFixed(2)} lakh`;
+let rows = [], index, shown = 30;
+
+function render(){
+  const q = $('q').value.trim(), st = $('state').value, su = $('status').value;
+  const all = q ? search(index, q) : rows.map(r => ({ r }));
+  const hits = all.filter(({r}) => (!st || r.state === st) && (!su || r.status === su));
+  const close = q && hits.length && hits.every(h => h.close);
+  $('count').textContent = !hits.length ? '' :
+    close ? `No exact match. ${hits.length} close match${hits.length>1?'es':''}:` :
+    `${hits.length} compan${hits.length>1?'ies':'y'}`;
+  $('list').innerHTML = hits.slice(0,shown).map(({r}) => `<li>
+    <div class="top"><h2>${esc(r.name)}</h2><span class="status ${r.status.split(' ')[0]}">${esc(r.status)}</span></div>
+    ${r.old_name ? `<p>Formerly ${esc(r.old_name)}</p>` : ''}
+    <p>${esc(r.company_number)}</p>
+    <p>${esc(r.state)}, incorporated ${date(r.incorporated)}, paid-up capital ${capital(+r.paid_up_capital_inr)}</p></li>`).join('');
+  if (!hits.length){
+    $('list').innerHTML = `<li><h2>No companies found</h2><p>${all.length
+      ? `${all.length} match your search, but not these filters. <button id="nofilter">Remove filters</button>`
+      : 'Try fewer words, only the distinctive part of the name, the old name, or the company number.'}</p></li>`;
+    const b = $('nofilter');
+    if (b) b.onclick = () => { $('state').value = $('status').value = ''; update(); };
+  }
+  $('more').hidden = hits.length <= shown;
+}
+function update(){
+  shown = 30;
+  const p = new URLSearchParams();
+  for (const id of ['q','state','status']) if ($(id).value) p.set(id, $(id).value);
+  history.replaceState(null, '', p.size ? '?' + p : location.pathname);
+  render();
+}
+Papa.parse('companies.csv', { download:true, header:true, skipEmptyLines:true,
+  complete: ({data}) => {
+    rows = data.filter(r => r.company_number);
+    index = buildIndex(rows, Fuse);
+    for (const key of ['state','status'])
+      for (const v of [...new Set(rows.map(r => r[key]))].sort()) $(key).add(new Option(v, v));
+    const p = new URLSearchParams(location.search);
+    for (const id of ['q','state','status']) $(id).value = p.get(id) || '';
+    $('q').oninput = $('state').onchange = $('status').onchange = update;
+    $('clear').onclick = () => { $('q').value = $('state').value = $('status').value = ''; update(); $('q').focus(); };
+    $('more').onclick = () => { shown += 30; render(); };
+    render();
+  },
+  error: () => $('count').textContent = 'The company list could not be loaded. Refresh the page to try again.'
+});
+</script>
+</body>
+</html>
