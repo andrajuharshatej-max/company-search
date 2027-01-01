@@ -33,6 +33,13 @@ li{background:var(--card);border:1px solid var(--line);border-radius:14px;paddin
 .state{display:inline-block;font-weight:600;color:var(--blue);background:#e8eeff;border-radius:6px;padding:1px 8px;margin-right:6px}
 .nw{white-space:nowrap}
 ul:empty{display:none}
+#chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#chips button{padding:4px 12px;border-radius:99px;font-size:.9rem}
+#chips button[aria-pressed="true"]{background:var(--ink);color:#fff}
+mark{background:#ffe8a3;color:inherit;border-radius:3px}
+.copy{padding:1px 10px;font-size:.85rem;margin-left:8px;border-radius:6px}
+.old{font-size:.8rem;font-weight:600;color:#7a4300;background:#fdf0d8;border-radius:6px;padding:1px 8px}
+li:hover{border-color:var(--blue)}
 </style>
 </head>
 <body>
@@ -49,6 +56,7 @@ ul:empty{display:none}
 </div>
 <div class="try">Try: <button data-q="Manthan Logistics">Manthan Logistics</button><button data-q="Everline Foods">an old name</button><button data-q="U41667KA1994PTC104110">a company number</button></div>
 <p id="count" aria-live="polite">Loading companies…</p>
+<div id="chips"></div>
 <ul id="list"></ul>
 <button id="more" hidden>Show more</button>
 </main>
@@ -62,18 +70,42 @@ const date = s => new Date(s + 'T00:00:00').toLocaleDateString('en-IN',{day:'num
 const capital = n => n >= 1e7 ? `₹${+(n/1e7).toFixed(2)} crore` : `₹${+(n/1e5).toFixed(2)} lakh`;
 let rows = [], index, shown = 30;
 
+// true when two words differ by at most k letters
+function near(a, b, k){
+  let prev = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++){
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + (a[i-1] !== b[j-1]));
+    prev = cur;
+  }
+  return prev[b.length] <= k;
+}
+const matches = (word, words) => {
+  const w = word.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return w && words.some(t => w.startsWith(t) || (t.length > 3 && near(t, w, t.length > 6 ? 2 : 1)));
+};
+const mark = (text, words) => text.split(' ').map(w => matches(w, words) ? `<mark>${esc(w)}</mark>` : esc(w)).join(' ');
 function render(){
   const q = $('q').value.trim(), st = $('state').value, su = $('status').value;
   const all = q ? search(index, q) : rows.map(r => ({ r }));
-  const hits = all.filter(({r}) => (!st || r.state === st) && (!su || r.status === su));
+  const inState = all.filter(({r}) => !st || r.state === st);
+  const hits = inState.filter(({r}) => !su || r.status === su);
+  const words = tokens(q);
+  const counts = {};
+  for (const {r} of inState) counts[r.status] = (counts[r.status] || 0) + 1;
+  $('chips').innerHTML = Object.entries(counts).map(([name, n]) =>
+    `<button data-status="${esc(name)}" aria-pressed="${name === su}">${esc(name)} ${n}</button>`).join('');
   const close = q && hits.length && hits.every(h => h.close);
   $('count').textContent = !hits.length ? '' :
     close ? `No exact match. ${hits.length} close match${hits.length>1?'es':''}:` :
     `${hits.length} compan${hits.length>1?'ies':'y'}`;
   $('list').innerHTML = hits.slice(0,shown).map(({r}) => `<li>
-    <div class="top"><h2>${esc(r.name)}</h2><span class="status ${r.status.split(' ')[0]}">${esc(r.status)}</span></div>
-    ${r.old_name ? `<p>Formerly ${esc(r.old_name)}</p>` : ''}
-    <p>Company no. ${esc(r.company_number)}</p>
+    <div class="top"><h2>${mark(r.name, words)}</h2><span class="status ${r.status.split(' ')[0]}">${esc(r.status)}</span></div>
+    ${r.old_name ? `<p>Formerly ${mark(r.old_name, words)}${
+      words.length && !r.name.split(' ').some(w => matches(w, words)) && r.old_name.split(' ').some(w => matches(w, words))
+        ? ' <span class="old">Matched old name</span>' : ''}</p>` : ''}
+    <p>Company no. ${esc(r.company_number)}<button class="copy" data-copy="${esc(r.company_number)}">Copy</button></p>
     <p><span class="state">${esc(r.state)}</span> Incorporated <span class="nw">${date(r.incorporated)}</span>, paid-up capital <span class="nw">${capital(+r.paid_up_capital_inr)}</span></p></li>`).join('');
   if (!hits.length && q && !tokens(q).length){
     $('list').innerHTML = `<li><h2>Type part of the company's name</h2><p>Words like "Pvt" or "Limited" alone match too many companies.</p></li>`;
@@ -104,6 +136,19 @@ Papa.parse('companies.csv', { download:true, header:true, skipEmptyLines:true,
     $('q').oninput = $('state').onchange = $('status').onchange = update;
     $('clear').onclick = () => { $('q').value = $('state').value = $('status').value = ''; update(); $('q').focus(); };
     document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { $('q').value = b.dataset.q; $('state').value = $('status').value = ''; update(); });
+    $('chips').onclick = e => {
+      const b = e.target.closest('[data-status]');
+      if (!b) return;
+      $('status').value = $('status').value === b.dataset.status ? '' : b.dataset.status;
+      update();
+    };
+    $('list').addEventListener('click', async e => {
+      const b = e.target.closest('[data-copy]');
+      if (!b) return;
+      try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'Copied'; }
+      catch { b.textContent = 'Copy failed'; }
+      setTimeout(() => b.textContent = 'Copy', 1500);
+    });
     $('more').onclick = () => { shown += 30; render(); };
     render();
   },
